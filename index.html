@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Iconița zilei</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Cormorant+SC:wght@500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #d9b56a;
+    --red: #e07a63;
+    --ink: #f3e9d6;
+    --ink-dim: rgba(243, 233, 214, .66);
+    --ink-faint: rgba(243, 233, 214, .5);
+    --bg: #120a07;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: "Cormorant Garamond", Georgia, "Times New Roman", serif; }
+
+  /* The icon's own colours, blurred, fill the sides */
+  #bg { position: fixed; inset: -6%; background-size: cover; background-position: center;
+    filter: blur(50px) saturate(1.15) brightness(.45); transform: scale(1.1);
+    transition: opacity 2.5s ease; opacity: 0; }
+  #bg.on { opacity: 1; animation: drift 90s ease-in-out infinite alternate; }
+  @keyframes drift { from { transform: scale(1.1) translate(0,0); } to { transform: scale(1.18) translate(-2%, 1.5%); } }
+
+  /* Whole icon, almost full height, centred */
+  .stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 3vh 0; }
+  .frame { position: relative; height: 94vh; max-width: 84vw; overflow: hidden; border-radius: 4px;
+    box-shadow: 0 20px 70px rgba(0,0,0,.65), 0 0 0 1px rgba(217,181,106,.18);
+    opacity: 0; transition: opacity 3s ease; }
+  .frame.on { opacity: 1; }
+  .frame img { display: block; height: 100%; width: auto; max-width: 84vw; object-fit: contain;
+    animation: breathe 60s ease-in-out infinite alternate; }
+  @keyframes breathe { from { transform: scale(1); } to { transform: scale(1.035); } }
+  .frame::after { content: ""; position: absolute; inset: -50%; pointer-events: none;
+    background: linear-gradient(115deg, transparent 46%, rgba(255,230,170,.08) 50%, transparent 54%);
+    animation: shimmer 18s ease-in-out infinite; }
+  @keyframes shimmer { 0%, 70% { transform: translateX(-60%); } 100% { transform: translateX(60%); } }
+
+  #vignette { position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 60%, rgba(8,4,2,.45) 100%); }
+  #embers { position: fixed; inset: 0; pointer-events: none; }
+
+  /* Discreet notes in the side space, right-aligned */
+  .note { position: fixed; right: 2vw; max-width: max(15vw, calc(var(--side, 20vw) - 4vw)); text-align: right;
+    text-shadow: 0 1px 3px rgba(0,0,0,.9), 0 0 18px rgba(0,0,0,.7);
+    opacity: 0; transition: opacity 2s ease 1s; }
+  .note.on { opacity: .9; }
+  .note.top { top: 3vh; }
+  .note.bottom { bottom: 7vh; }
+  .rule { height: 1px; width: 3.2em; margin: .55em 0 .55em auto; background: linear-gradient(270deg, var(--gold), transparent); opacity: .6; }
+
+  .fast-h { font-family: "Cormorant SC", serif; font-weight: 500; letter-spacing: .12em; color: var(--gold);
+    font-size: clamp(14px, .95vw, 20px); line-height: 1.25; }
+  .fast-d { font-size: clamp(15px, 1.02vw, 21px); color: var(--ink-dim); line-height: 1.3; }
+  .meta { font-size: clamp(13px, .88vw, 18px); color: var(--ink-faint); line-height: 1.45; }
+
+  .title { font-weight: 600; font-size: clamp(19px, 1.3vw, 28px); line-height: 1.2; }
+  .cross { font-weight: 400; margin-right: .3em; color: var(--gold); }
+  .cross.red { color: var(--red); }
+  .sub { margin-top: .3em; font-size: clamp(15px, 1.02vw, 21px); font-style: italic; color: var(--ink-dim); line-height: 1.3; white-space: pre-line; }
+  .readings { font-size: clamp(13px, .88vw, 18px); color: var(--ink-faint); line-height: 1.45; }
+  .note > div:not(.rule):empty { display: none; }
+
+  @media (max-aspect-ratio: 4/3) { .note { max-width: 44vw; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<!-- Romanian calendar, downloaded by update-calendar.ps1 (optional: the page still works without it) -->
+<script src="data/calendar.js"></script>
+<!-- Language choice, written by the installer: window.ICONITA = { lang: "en" } -->
+<script src="settings.js"></script>
+</head>
+<body>
+<div id="bg"></div>
+<main class="stage">
+  <figure class="frame" id="frame"><img id="icon" alt=""></figure>
+</main>
+<canvas id="embers"></canvas>
+<div id="vignette"></div>
+
+<aside class="note top" id="noteTop">
+  <div class="fast-h" id="fastH"></div>
+  <div class="fast-d" id="fastD"></div>
+  <div class="rule" id="ruleTop"></div>
+  <div class="meta" id="meta"></div>
+</aside>
+<aside class="note bottom" id="noteBottom">
+  <div class="title" id="title"></div>
+  <div class="sub" id="sub"></div>
+  <div class="rule" id="ruleBottom"></div>
+  <div class="readings" id="readings"></div>
+</aside>
+
+<script>
+/* ============================================================
+   Iconița zilei — calendarul ortodox românesc (stil nou)
+   Calendar:  doxologia.ro (via data/calendar.js), with built-in fallback
+   Icons:     Wikimedia Commons, or your own files in icons/MM-DD.jpg
+   ============================================================ */
+
+// Language: "ro" (default, Romanian calendar from doxologia.ro) or "en" (OCA calendar from orthocal.info).
+// Set by the installer in settings.js; ?lang=en also works for testing.
+const LANG = new URLSearchParams(location.search).get("lang") || (window.ICONITA && window.ICONITA.lang) || "ro";
+
+/* ---------- Pascha (Orthodox, shown as a civil date, valid 1900-2099) ---------- */
+function pascha(y) {
+  const a = y % 4, b = y % 7, c = y % 19;
+  const d = (19 * c + 15) % 30, e = (2 * a + 4 * b - d + 34) % 7;
+  const month = Math.floor((d + e + 114) / 31), day = ((d + e + 114) % 31) + 1;
+  return new Date(y, month - 1, day + 13);
+}
+const DAY = 86400000;
+const daysBetween = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
+const pad = n => String(n).padStart(2, "0");
+const $ = id => document.getElementById(id);
+
+/* ---------- Built-in fallback names + icon searches ---------- */
+// Movable feasts by days from Pascha: [title, Wikimedia search]
+const MOVABLE = {
+  "-70": ["Duminica Vameșului și a Fariseului", "Publican and Pharisee icon"],
+  "-63": ["Duminica Întoarcerii Fiului Risipitor", "Prodigal Son orthodox icon"],
+  "-56": ["Duminica Înfricoșătoarei Judecăți", "Last Judgment orthodox icon"],
+  "-49": ["Duminica Izgonirii lui Adam din Rai", "Expulsion from Paradise orthodox icon"],
+  "-42": ["Duminica Ortodoxiei", "Triumph of Orthodoxy icon"],
+  "-35": ["Duminica Sfântului Grigorie Palama", "Gregory Palamas icon"],
+  "-28": ["Duminica Sfintei Cruci", "Holy Cross orthodox icon"],
+  "-21": ["Duminica Sfântului Ioan Scărarul", "Ladder of Divine Ascent icon"],
+  "-14": ["Duminica Sfintei Maria Egipteanca", "Mary of Egypt icon"],
+  "-8":  ["Sâmbăta lui Lazăr", "Raising of Lazarus orthodox icon"],
+  "-7":  ["Intrarea Domnului în Ierusalim (Floriile)", "Entry into Jerusalem orthodox icon"],
+  "-6":  ["Sfânta și Marea Luni", "Bridegroom Christ icon"],
+  "-5":  ["Sfânta și Marea Marți", "Parable of the Ten Virgins orthodox icon"],
+  "-4":  ["Sfânta și Marea Miercuri", "Anointing at Bethany orthodox icon"],
+  "-3":  ["Sfânta și Marea Joi", "Mystical Supper icon"],
+  "-2":  ["Vinerea Mare", "Crucifixion orthodox icon"],
+  "-1":  ["Sâmbăta Mare", "Epitaphios icon lamentation"],
+  "0":   ["Învierea Domnului (Sfintele Paști)", "Resurrection of Christ icon Descent into Hades"],
+  "1":   ["A doua zi de Paști", "Resurrection of Christ icon Descent into Hades"],
+  "2":   ["A treia zi de Paști", "Resurrection of Christ icon Descent into Hades"],
+  "5":   ["Izvorul Tămăduirii", "Life-giving Spring icon"],
+  "7":   ["Duminica Tomii", "Doubting Thomas orthodox icon"],
+  "14":  ["Duminica Femeilor Mironosițe", "Myrrhbearers icon"],
+  "21":  ["Duminica Slăbănogului", "Healing of the Paralytic orthodox icon"],
+  "28":  ["Duminica Samarinencei", "Samaritan woman at the well orthodox icon"],
+  "35":  ["Duminica Orbului din naștere", "Healing of the man born blind icon"],
+  "39":  ["Înălțarea Domnului", "Ascension of Christ orthodox icon"],
+  "42":  ["Duminica Sfinților Părinți de la Sinodul I", "First Council of Nicaea icon"],
+  "49":  ["Pogorârea Sfântului Duh (Rusaliile)", "Pentecost orthodox icon"],
+  "50":  ["Ziua Sfintei Treimi", "Trinity Rublev"],
+  "56":  ["Duminica Tuturor Sfinților", "All saints icon Russian"],
+  "63":  ["Duminica Sfinților Români", "All saints icon Russian"],
+};
+// Fixed feasts: [title, Wikimedia search, great feast?]
+const FIXED = {
+  "01-01": ["Tăierea împrejur a Domnului; Sfântul Vasile cel Mare", "Basil the Great icon"],
+  "01-06": ["Botezul Domnului (Boboteaza)", "Theophany Baptism of Christ icon", true],
+  "01-07": ["Soborul Sfântului Ioan Botezătorul", "John the Baptist orthodox icon"],
+  "01-17": ["Sfântul Cuvios Antonie cel Mare", "Anthony the Great icon"],
+  "01-25": ["Sfântul Ierarh Grigorie Teologul", "Gregory the Theologian icon"],
+  "01-30": ["Sfinții Trei Ierarhi", "Three Holy Hierarchs icon"],
+  "02-02": ["Întâmpinarea Domnului", "Presentation of Jesus orthodox icon", true],
+  "03-09": ["Sfinții 40 de Mucenici din Sevastia", "Forty Martyrs of Sebaste icon"],
+  "03-25": ["Buna Vestire", "Annunciation orthodox icon", true],
+  "04-23": ["Sfântul Mare Mucenic Gheorghe", "Saint George orthodox icon"],
+  "05-08": ["Sfântul Apostol și Evanghelist Ioan", "John the Evangelist orthodox icon"],
+  "05-21": ["Sfinții Împărați Constantin și Elena", "Constantine and Helena icon"],
+  "06-24": ["Nașterea Sfântului Ioan Botezătorul", "Nativity of John the Baptist icon"],
+  "06-29": ["Sfinții Apostoli Petru și Pavel", "Peter and Paul orthodox icon"],
+  "07-20": ["Sfântul Proroc Ilie Tesviteanul", "Prophet Elijah orthodox icon"],
+  "08-06": ["Schimbarea la Față a Domnului", "Transfiguration orthodox icon", true],
+  "08-15": ["Adormirea Maicii Domnului", "Dormition of the Theotokos icon", true],
+  "08-29": ["Tăierea capului Sfântului Ioan Botezătorul", "Beheading of John the Baptist icon"],
+  "09-08": ["Nașterea Maicii Domnului", "Nativity of the Theotokos icon", true],
+  "09-14": ["Înălțarea Sfintei Cruci", "Exaltation of the Cross icon", true],
+  "10-01": ["Acoperământul Maicii Domnului", "Intercession of the Theotokos Pokrov icon"],
+  "10-14": ["Sfânta Cuvioasă Parascheva", "Saint Petka icon"],
+  "10-26": ["Sfântul Mare Mucenic Dimitrie, Izvorâtorul de mir", "Demetrius of Thessaloniki icon"],
+  "10-27": ["Sfântul Cuvios Dimitrie cel Nou", "Demetrius Basarabov"],
+  "11-08": ["Soborul Sfinților Arhangheli Mihail și Gavriil", "Synaxis of the Archangels icon"],
+  "11-13": ["Sfântul Ierarh Ioan Gură de Aur", "John Chrysostom icon"],
+  "11-21": ["Intrarea în Biserică a Maicii Domnului", "Presentation of the Theotokos icon", true],
+  "11-30": ["Sfântul Apostol Andrei, Ocrotitorul României", "Saint Andrew icon"],
+  "12-06": ["Sfântul Ierarh Nicolae", "Saint Nicholas orthodox icon"],
+  "12-12": ["Sfântul Ierarh Spiridon", "Spyridon icon"],
+  "12-25": ["Nașterea Domnului (Crăciunul)", "Nativity of Christ orthodox icon", true],
+  "12-26": ["Soborul Maicii Domnului", "Synaxis of the Theotokos icon"],
+  "12-27": ["Sfântul Arhidiacon Ștefan", "Saint Stephen protomartyr icon"],
+};
+// When nothing specific is found: the icon of the weekday's dedication
+const WEEKDAY_ICON = ["Resurrection of Christ icon Descent into Hades", "Synaxis of the Archangels icon", "John the Baptist orthodox icon",
+  "Theotokos Hodegetria icon", "Saint Nicholas orthodox icon", "Crucifixion orthodox icon", "All saints icon Russian"];
+
+/* ---------- Read the day from the doxologia.ro month pages ---------- */
+const monthCache = {};
+function doxoDay(date) {
+  const key = `${date.getFullYear()}${pad(date.getMonth() + 1)}`;
+  const html = window.DOXO && window.DOXO[key];
+  if (!html) return null;
+  // Normalise old cedilla letters (ş ţ) to the correct Romanian comma letters (ș ț)
+  if (!monthCache[key]) monthCache[key] = new DOMParser().parseFromString(
+    html.replace(/ş/g, "ș").replace(/Ş/g, "Ș").replace(/ţ/g, "ț").replace(/Ţ/g, "Ț"), "text/html");
+  const doc = monthCache[key];
+  for (const init of doc.querySelectorAll(".initday")) {
+    if (parseInt(init.textContent, 10) !== date.getDate()) continue;
+    const row = init.closest(".grid-x") || init.parentElement.parentElement.parentElement;
+    const z = row && row.querySelector(".calendar-zi");
+    if (!z) return null;
+    const entries = [...z.querySelectorAll("a")].filter(a => !a.classList.contains("ev-zi"))
+      .map(a => ({ text: a.textContent.replace(/\s+/g, " ").trim(), sunday: a.classList.contains("rosub") }))
+      .filter(e => e.text);
+    const notes = [...z.querySelectorAll("span")].map(e => e.textContent.trim()).join(" ")
+      + " " + [...z.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ");
+    const glas = (/glas\s+(\d)/i.exec(z.querySelector(".ev-info")?.textContent || "") || [])[1];
+    return {
+      red: z.classList.contains("rosu"),
+      entries,
+      readings: [...z.querySelectorAll(".ev-zi")].map(a => a.textContent.replace(/\s+/g, " ").trim()),
+      notes,
+      fish: !!z.querySelector(".ev-peste"),
+      glas: glas ? +glas : null,
+    };
+  }
+  return null;
+}
+
+/* Split "✝) Sfântul ..." into cross type and name */
+function crossOf(text) {
+  const m = /^\s*(\(✝\)|✝\)|✝)\s*/.exec(text);
+  return { cross: m ? m[1] : "", name: text.replace(/^\s*(\(✝\)|✝\)|✝)\s*/, "").trim() };
+}
+
+/* ---------- Choose what to show ---------- */
+function pickDay(date, pd, dx) {
+  const key = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const mov = MOVABLE[String(pd)], fix = FIXED[key];
+  let search = (mov && mov[1]) || (fix && fix[1]) || null;
+  // The two Sundays before Christmas: the Forefathers, then the Nativity
+  if (!search && date.getDay() === 0 && date.getMonth() === 11 && date.getDate() >= 11)
+    search = date.getDate() <= 17 ? "Sunday of the Forefathers icon" : "Nativity of Christ orthodox icon";
+
+  if (dx && dx.entries.length) {
+    const items = dx.entries.map(e => ({ ...crossOf(e.text), sunday: e.sunday }));
+    const great = items.find(i => i.cross === "(✝)");
+    const sunday = items.find(i => i.sunday);
+    const main = great || sunday || items[0];
+    // "Duminica a 28-a după Rusalii (a Sfinților Strămoși – ...)" -> title + explanation
+    const first = main.name.split(/\.\s/)[0];
+    const pm = /^(.*?)\s*\((.*)\)\s*$/.exec(first);
+    const title = pm && pm[1].length > 8 ? pm[1] : first;
+    const explain = pm && pm[1].length > 8 ? pm[2] : "";
+    const others = items.filter(i => i !== main && !i.sunday && i.name.length < 90).map(i => i.name);
+    const saints = others.slice(0, 2).join(" · ") + (others.length > 2 ? " …" : "");
+    const cross = main.cross || (great ? "(✝)" : "");
+    return { title, sub: [explain, saints].filter(Boolean).join("\n"), cross, red: dx.red || cross === "(✝)", search,
+             romanianName: (items.find(i => !i.sunday) || main).name };
+  }
+  // No downloaded calendar: built-in names
+  if (mov) return { title: mov[0], sub: "", cross: "", red: true, search };
+  if (fix) return { title: fix[0], sub: "", cross: fix[2] ? "(✝)" : "", red: !!fix[2], search };
+  return { title: "", sub: "", cross: "", red: false, search: null };
+}
+
+/* ---------- Fasting, after the Romanian rule (doxologia marks override) ---------- */
+function inRange(md, from, to) { return from <= to ? md >= from && md <= to : md >= from || md <= to; }
+function fasting(date, pd, dx) {
+  const md = (date.getMonth() + 1) * 100 + date.getDate(), wd = date.getDay();
+  const notes = dx ? dx.notes : "";
+  const afterPentecost = pd - 56;                   // Apostles' Fast starts the Monday after All Saints
+  let season = "";
+  if (pd >= -48 && pd <= -7) season = "Postul Mare";
+  else if (pd >= -6 && pd <= -1) season = "Săptămâna Patimilor";
+  else if (afterPentecost >= 1 && md <= 628) season = "Postul Sfinților Apostoli";
+  else if (inRange(md, 801, 814)) season = "Postul Adormirii Maicii Domnului";
+  else if (inRange(md, 1115, 1224)) season = "Postul Nașterii Domnului";
+
+  const harti = /harți/i.test(notes) || inRange(md, 1225, 104) || (pd >= 0 && pd <= 6)
+             || (pd >= 50 && pd <= 55) || (pd >= -69 && pd <= -64);
+  if (harti && !season) return { h: "Harți", d: "zi fără post" };
+  if (pd >= -55 && pd <= -50) return { h: "Săptămâna brânzei", d: "dezlegare la lactate, ouă și pește" };
+
+  const oneDay = /\(post\)|\bpost\)/i.test(notes) || [105, 829, 914].includes(md);
+  const fastDay = season || oneDay || wd === 3 || wd === 5;
+  if (!fastDay) return { h: "", d: "Zi fără post" };
+
+  const h = season || "Zi de post";
+  if (dx && dx.fish) return { h, d: "dezlegare la pește" };
+  if (pd === -2) return { h, d: "post negru (ajunare totală)" };
+  if (season && (wd === 0 || wd === 6)) return { h, d: "dezlegare la vin și untdelemn" };
+  return { h, d: "post" };
+}
+
+/* ---------- Tone of the week (Sunday of Thomas = glasul 1) ---------- */
+function glas(date, pd, dx) {
+  if (dx && dx.glas) return dx.glas;
+  if (pd >= -7 && pd <= 6) return null;               // Holy and Bright Week: no weekly tone
+  let p = pascha(date.getFullYear());
+  if (daysBetween(p, date) < 7) p = pascha(date.getFullYear() - 1);
+  const weeks = Math.floor((daysBetween(p, date) - 7) / 7);
+  return (weeks % 8) + 1;
+}
+
+/* ---------- Countdown to the next great feast (within 40 days) ---------- */
+const GREAT_EN = { "01-06": "Theophany", "02-02": "the Meeting of the Lord", "03-25": "the Annunciation",
+  "08-06": "the Transfiguration", "08-15": "the Dormition", "09-08": "the Nativity of the Theotokos",
+  "09-14": "the Exaltation of the Cross", "11-21": "the Entry of the Theotokos", "12-25": "the Nativity of Christ" };
+function nextFeast(date, en) {
+  const list = [];
+  for (const y of [date.getFullYear(), date.getFullYear() + 1]) {
+    for (const [k, v] of Object.entries(FIXED)) if (v[2])
+      list.push([new Date(y, +k.slice(0, 2) - 1, +k.slice(3)), en ? GREAT_EN[k] : v[0].replace(/ \(.*\)/, "")]);
+    const p = pascha(y);
+    const movable = en ? [[-7, "Palm Sunday"], [0, "Pascha"], [39, "the Ascension"], [49, "Pentecost"]]
+                       : [[-7, "Florii"], [0, "Sfintele Paști"], [39, "Înălțarea Domnului"], [49, "Rusalii"]];
+    for (const [off, name] of movable) list.push([new Date(p.getTime() + off * DAY), name]);
+  }
+  const next = list.map(([d, n]) => [daysBetween(date, d), n]).filter(([n]) => n > 0).sort((a, b) => a[0] - b[0])[0];
+  if (!next || next[0] > 40) return "";
+  if (en) return next[0] === 1 ? `Tomorrow: ${next[1].replace(/^the /, "the ")}` : `${next[0]} days until ${next[1]}`;
+  return next[0] === 1 ? `Mâine: ${next[1]}` : `${next[0]} zile până la ${next[1]}`;
+}
+
+/* ---------- English mode: OCA calendar from orthocal.info ---------- */
+const cleanName = s => s.replace(/\s*\((\d|c\.|\d+(st|nd|rd|th)).*?\)\.?\s*$/i, "").replace(/\.$/, "").trim();
+function englishDay(date, pd, oc) {
+  const generic = t => !t || /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) of the/i.test(t);
+  const saints = [...(oc.feasts || []), ...(oc.saints || [])].map(cleanName).filter(Boolean);
+  const t0 = (oc.titles || [])[0];
+  let title, rest;
+  if (oc.feast_level >= 7 && oc.feasts && oc.feasts.length) { title = cleanName(oc.feasts[0]); rest = saints.slice(1); }
+  else if (!generic(t0)) { title = t0; rest = saints; }
+  else { title = saints[0] || t0 || ""; rest = saints.slice(1); }
+  const sub = rest.slice(0, 2).join(" · ") + (rest.length > 2 ? " …" : "");
+
+  const key = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  let search = (MOVABLE[String(pd)] || [])[1] || (FIXED[key] || [])[1] || null;
+  if (!search && date.getDay() === 0 && date.getMonth() === 11 && date.getDate() >= 11)
+    search = date.getDate() <= 17 ? "Sunday of the Forefathers icon" : "Nativity of Christ orthodox icon";
+
+  // Fasting, as orthocal gives it
+  const lvl = oc.fast_level_desc || "", ex = oc.fast_exception_desc || "";
+  let fast;
+  if (!oc.fast_level || /no fast/i.test(lvl)) fast = /fast free/i.test(ex) ? { h: "Fast-free", d: "no fasting" } : { h: "", d: "No fast" };
+  else {
+    const h = lvl === "Fast" ? "Fast day" : lvl;
+    const d = !ex ? "no oil or wine" : ex.replace(/ are allowed/i, " allowed").replace(/ is allowed/i, " allowed");
+    fast = { h, d: d.charAt(0).toUpperCase() + d.slice(1).toLowerCase() };
+  }
+  // The Liturgy's Epistle and Gospel (first of each), shortened if very long
+  const rs = oc.readings || [];
+  const short = r => r && r.short_display.split(";")[0];
+  const readings = [rs.find(r => r.source === "Epistle"), rs.find(r => r.source === "Gospel")].map(short).filter(Boolean).join(" · ");
+  const note = (oc.service_notes || []).find(n => /liturgy/i.test(n)) || "";
+  return {
+    info: { title, sub, cross: oc.feast_level >= 5 ? "✝" : "", red: oc.feast_level >= 7, search, englishName: title },
+    fast, tone: pd >= -7 && pd <= 6 ? null : (oc.tone || null), readings, note,
+  };
+}
+/* Key word of an English saint's name: "Holy Martyr Lucy of Syracuse" -> "Lucy" */
+function nameKeyEn(name) {
+  const skip = /^(saint|saints|st|sts|holy|great|martyr|martyrs|hieromartyr|venerable|ven|our|father|fathers|mother|righteous|prophet|prophetess|apostle|apostles|repose|of|the|and|blessed|virgin|new|glorious|all-praised|equal-to-the-apostles|monk|nun|bishop|archbishop|wonderworker|first-called|commemoration|synaxis|on|in)$/i;
+  return (name.split(/[,(]/)[0].split(/\s+/).map(w => w.replace(/[^\p{L}-]/gu, "")).find(w => w.length > 2 && !skip.test(w)) || "");
+}
+
+/* ---------- Icons from Wikimedia Commons ---------- */
+async function findIcon(query, mustMatch) {
+  const url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*" +
+    "&generator=search&gsrnamespace=6&gsrlimit=15&prop=imageinfo&iiprop=url|size&iiurlwidth=1280" +
+    "&gsrsearch=" + encodeURIComponent(query + " filetype:bitmap");
+  const j = await (await fetch(url)).json();
+  if (!j.query) return null;
+  for (const p of Object.values(j.query.pages).sort((a, b) => a.index - b.index)) {
+    const ii = p.imageinfo && p.imageinfo[0];
+    if (!ii || ii.width < 600) continue;
+    const ratio = ii.height / ii.width;
+    if (ratio < 0.85 || ratio > 1.9) continue;                       // icons are portrait-ish
+    if (mustMatch && !mustMatch.test(p.title)) continue;
+    const raw = ii.width <= 1280 ? ii.url : (ii.thumburl || ii.url);
+    return { src: raw.split("?")[0].replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/") };
+  }
+  return null;
+}
+function loadImage(src) {
+  return new Promise((res, rej) => {
+    const i = new Image(), t = setTimeout(() => rej(new Error("timeout")), 20000);
+    i.onload = () => { clearTimeout(t); res(src); };
+    i.onerror = () => { clearTimeout(t); rej(new Error("load failed")); };
+    i.src = src;
+  });
+}
+async function renderIcon(icon) {
+  try { await loadImage(icon.src); } catch { return false; }
+  const img = $("icon");
+  img.onload = () => {
+    const w = Math.min(innerHeight * .94 * img.naturalWidth / img.naturalHeight, innerWidth * .84);
+    document.documentElement.style.setProperty("--side", `${(innerWidth - w) / 2}px`);
+  };
+  img.src = icon.src;
+  $("bg").style.backgroundImage = `url("${icon.src}")`;
+  $("frame").classList.add("on");
+  $("bg").classList.add("on");
+  return true;
+}
+/* Key word of a Romanian saint's name, for a Wikimedia search: "Sfântul Ierarh Dosoftei, ..." -> "Dosoftei" */
+function nameKey(name) {
+  return name.split(",")[0]
+    .replace(/\b(Sfântul|Sfânta|Sfinții|Sfintele|Sfințit|Sfințită|Ierarh|Cuvios|Cuvioasa|Cuvioasă|Cuvioșii|Mare|Mucenic|Muceniță|Mucenici|Proroc|Prorociță|Apostol|Apostoli|Preot|Mărturisitor|Mărturisitori|Dreptul|Dreapta|Noul|Diacon|Arhidiacon|Împărat|Împărăteasa|și)\b/g, "")
+    .replace(/\s+/g, " ").trim();
+}
+
+/* ---------- Render ---------- */
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+function render(info, fast, meta, readings, note) {
+  $("fastH").textContent = fast.h;
+  $("fastD").textContent = fast.d;
+  $("meta").innerHTML = meta.filter(Boolean).join("<br>");
+  $("ruleTop").style.display = meta.filter(Boolean).length ? "" : "none";
+  $("title").innerHTML = (info.cross ? `<span class="cross${info.red ? " red" : ""}">✝</span>` : "") + escapeHtml(info.title);
+  $("sub").textContent = info.sub;
+  $("readings").innerHTML = [readings, note].filter(Boolean).join("<br>");
+  $("ruleBottom").style.display = readings || note ? "" : "none";
+  document.querySelectorAll(".note").forEach(e => e.classList.add("on"));
+}
+const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function main() {
+  // ?date=2027-01-06 shows another day (for testing); otherwise today
+  const q = new URLSearchParams(location.search).get("date");
+  const date = q ? new Date(+q.slice(0, 4), +q.slice(5, 7) - 1, +q.slice(8, 10)) : new Date();
+  const dayKey = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const pd = daysBetween(pascha(date.getFullYear()), date);
+  const en = LANG === "en";
+  let info;
+
+  if (en) {
+    document.documentElement.lang = "en";
+    // OCA calendar (orthocal.info); keep the last day for offline use
+    let oc = null;
+    const saved = store.get("iconita-oc");
+    try { oc = await (await fetch(`https://orthocal.info/api/gregorian/${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}/`)).json(); }
+    catch { if (saved && saved.day === dayKey) oc = saved.oc; }
+    if (oc && !q) store.set("iconita-oc", { day: dayKey, oc });
+    if (oc) {
+      const e = englishDay(date, pd, oc);
+      info = e.info;
+      render(info, e.fast, [e.tone ? `Tone ${e.tone}` : "", nextFeast(date, true)], e.readings, e.note);
+    } else {
+      const key = dayKey.slice(5);
+      info = { title: "", sub: "", cross: "", red: false, search: (MOVABLE[String(pd)] || [])[1] || (FIXED[key] || [])[1] || null };
+      render(info, { h: "", d: "" }, [nextFeast(date, true)], "", "");
+    }
+  } else {
+    const dx = doxoDay(date);
+    info = pickDay(date, pd, dx);
+    const fast = fasting(date, pd, dx);
+    const g = glas(date, pd, dx);
+    const ap = dx && dx.readings.find(r => /^Ap\./.test(r)), ev = dx && dx.readings.find(r => /^Ev\./.test(r));
+    const note = dx && /aliturgic/i.test(dx.notes) ? "Zi aliturgică" : "";
+    render(info, fast, [g ? `Glasul ${g}` : "", nextFeast(date)], [ap, ev].filter(Boolean).join(" · "), note);
+  }
+
+  // Icon: cached for today -> your own file -> Wikimedia -> icon of the weekday
+  const cached = !q && store.get("iconita-icon");
+  if (cached && cached.day === dayKey && await renderIcon(cached)) return;
+  if (await renderIcon({ src: `icons/${dayKey.slice(5)}.jpg` })) return;
+
+  const tries = [];
+  if (info.search) tries.push([info.search]);
+  if (info.romanianName) {
+    const k = nameKey(info.romanianName);
+    if (k.length > 2) tries.push([k + " icoană", new RegExp(k.split(" ")[0], "i")], [k + " icon", new RegExp(k.split(" ")[0], "i")]);
+  }
+  if (info.englishName) {
+    const k = nameKeyEn(info.englishName);
+    if (k) tries.push([cleanName(info.englishName) + " icon", new RegExp(k, "i")], [k + " icon", new RegExp(k, "i")]);
+  }
+  tries.push([WEEKDAY_ICON[date.getDay()]], ["Christ Pantocrator Sinai icon"]);
+  for (const [query, must] of tries) {
+    let icon = null;
+    try { icon = await findIcon(query, must); } catch {}
+    if (icon && await renderIcon(icon)) { if (!q) store.set("iconita-icon", { ...icon, day: dayKey }); return; }
+  }
+  if (cached) renderIcon(cached);   // offline: keep the last icon
+}
+
+/* Check once a minute whether the day changed (also catches up after sleep) */
+function watchDay() {
+  const started = new Date().toDateString();
+  setInterval(() => { if (new Date().toDateString() !== started) location.reload(); }, 60 * 1000);
+}
+
+/* ---------- A few slow candle sparks ---------- */
+function embers() {
+  const c = $("embers"), ctx = c.getContext("2d");
+  let W, H; const parts = [];
+  const resize = () => { W = c.width = innerWidth; H = c.height = innerHeight; };
+  resize(); addEventListener("resize", resize);
+  const spawn = () => ({ x: Math.random() * W, y: H + 10, r: Math.random() * 1.6 + .4, vy: Math.random() * .3 + .1,
+    sway: Math.random() * 6.28, life: 0, max: 900 + Math.random() * 900 });
+  for (let i = 0; i < 25; i++) { const p = spawn(); p.y = Math.random() * H; p.life = Math.random() * p.max; parts.push(p); }
+  (function tick() {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of parts) {
+      p.life++; p.y -= p.vy; p.sway += .01; p.x += Math.sin(p.sway) * .25;
+      const a = Math.max(Math.sin(Math.PI * p.life / p.max) * .5, 0);
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7);
+      ctx.fillStyle = `rgba(255,200,120,${a})`; ctx.shadowColor = "rgba(255,170,80,.8)"; ctx.shadowBlur = 8; ctx.fill();
+      if (p.life > p.max || p.y < -10) Object.assign(p, spawn());
+    }
+    requestAnimationFrame(tick);
+  })();
+}
+
+embers();
+main();
+watchDay();
+</script>
+</body>
+</html>

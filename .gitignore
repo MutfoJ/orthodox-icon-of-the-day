@@ -1,0 +1,4 @@
+# Downloaded calendar data stays on each user's PC
+data/
+icons/*
+!icons/README.txt
