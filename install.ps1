@@ -11,6 +11,7 @@
 param([ValidateSet('ro', 'en')][string]$Lang = 'ro')
 
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'   # the progress bar makes downloads very slow in PowerShell 5.1
 $src      = $PSScriptRoot
 $target   = Join-Path $env:LOCALAPPDATA 'IconitaZilei'
 $taskName = 'IconitaZilei - actualizare calendar'
@@ -90,7 +91,8 @@ $info = [ordered]@{
 # Lively reads its library at start, so restart it, then apply the wallpaper
 Get-Process -Name 'Lively*' -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Seconds 2
-Start-Process $lively
+# Start it through Explorer so it does not depend on this window (or whatever ran the installer)
+Start-Process explorer.exe -ArgumentList "`"$lively`""
 Start-Sleep -Seconds 10
 Start-Process $lively -ArgumentList 'setwp', '--file', "`"$lib`""
 
