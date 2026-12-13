@@ -355,7 +355,7 @@ function englishDay(date, pd, oc) {
   const note = (oc.service_notes || []).find(n => /liturgy/i.test(n)) || "";
   return {
     info: { title, sub, cross: oc.feast_level >= 5 ? "✝" : "", red: oc.feast_level >= 7, search, englishName: title },
-    fast, tone: pd >= -7 && pd <= 6 ? null : (oc.tone || null), readings, note,
+    fast, tone: pd >= -7 && pd <= 6 ? null : (Number.isInteger(oc.tone) && oc.tone >= 1 && oc.tone <= 8 ? oc.tone : null), readings, note,
   };
 }
 /* Key word of an English saint's name: "Holy Martyr Lucy of Syracuse" -> "Lucy" */
@@ -419,11 +419,12 @@ const store = {
 function render(info, fast, meta, readings, note) {
   $("fastH").textContent = fast.h;
   $("fastD").textContent = fast.d;
-  $("meta").innerHTML = meta.filter(Boolean).join("<br>");
+  // All calendar text comes from outside: escape it before adding line breaks
+  $("meta").innerHTML = meta.filter(Boolean).map(s => escapeHtml(String(s))).join("<br>");
   $("ruleTop").style.display = meta.filter(Boolean).length ? "" : "none";
   $("title").innerHTML = (info.cross ? `<span class="cross${info.red ? " red" : ""}">✝</span>` : "") + escapeHtml(info.title);
   $("sub").textContent = info.sub;
-  $("readings").innerHTML = [readings, note].filter(Boolean).join("<br>");
+  $("readings").innerHTML = [readings, note].filter(Boolean).map(s => escapeHtml(String(s))).join("<br>");
   $("ruleBottom").style.display = readings || note ? "" : "none";
   document.querySelectorAll(".note").forEach(e => e.classList.add("on"));
 }
